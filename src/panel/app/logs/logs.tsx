@@ -36,7 +36,11 @@ const MockOrEditLabel: React.FC<{ edit: boolean; t: { log_edit: string; log_mock
 
 /** What happened to a logged call: mocked, patched, sent from the panel or plain network. */
 const LogKindIcon: React.FC<{ log: ILog; t: Translations }> = ({ log, t }) =>
-	log.isMocked ? (
+	log.responseMerge === 'applied' ? (
+		<Popup content={t.log_merged} trigger={<Icon name="code branch" color="blue" data-testid="log-merged" />} />
+	) : log.responseMerge === 'skipped' ? (
+		<Popup content={t.log_mergeSkipped} trigger={<Icon name="warning sign" color="orange" data-testid="log-merge-skipped" />} />
+	) : log.isMocked ? (
 		<Popup content={t.log_mockedCall} trigger={<Icon name="microchip" color="blue" data-testid="log-mocked-response-icon" />} />
 	) : log.requestPatched ? (
 		<Popup content={t.log_patchedCall} trigger={<Icon name="exchange" color="yellow" data-testid="log-mocked-request-icon" />} />
@@ -180,7 +184,7 @@ export const Logs: React.FC = () => {
 							size="mini"
 							basic
 							inverted={isDark}
-							color={log.isMocked || log.headersPatched ? 'blue' : log.requestPatched ? 'yellow' : undefined}
+							color={log.isMocked || log.responseMerge === 'applied' || log.headersPatched ? 'blue' : log.requestPatched ? 'yellow' : undefined}
 							onClick={(e) => {
 								e.stopPropagation()
 								const mock =

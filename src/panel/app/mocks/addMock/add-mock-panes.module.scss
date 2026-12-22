@@ -1,4 +1,6 @@
 .responseHeaderRow {
+  flex-wrap: wrap;
+  gap: 6px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -6,6 +8,7 @@
 }
 
 .responseHeaderActions {
+  flex-wrap: wrap;
   display: flex;
   gap: 6px;
   align-items: center;
@@ -232,4 +235,45 @@
 
 :global(body.dark) .applySwitch :global(label::before) {
   background-color: rgb(255 255 255 / 18%) !important;
+}
+
+.serverSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &::before {
+    content: '';
+    width: 36px;
+    height: 20px;
+    border-radius: 10px;
+    background: #8995a2 radial-gradient(circle at 10px 50%, #fff 7px, transparent 8px);
+  }
+
+  &[aria-checked='true']::before {
+    background: #2185d0 radial-gradient(circle at 26px 50%, #fff 7px, transparent 8px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #2185d0;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.responseTools {
+  margin-left: auto;
 }

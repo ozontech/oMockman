@@ -170,6 +170,16 @@ body.dark .mockingBtn.off {
 	flex: 1;
 }
 
+button.collectionNameLabel {
+	flex: 0 1 auto;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
 .collectionNameText {
 	min-width: 0;
 	overflow: hidden;

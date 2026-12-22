@@ -35,12 +35,13 @@ export interface ILog {
 	/** When the request was caught (its log written), ms since epoch. */
 	time?: number
 	isMocked?: boolean
-	/** The request went to the network, and Mockman changed its body or the response headers. */
+	/** The request went to the network, and Mockman changed its body, response body or headers. */
 	isPatched?: boolean
 	/** Mock headers were set on the real response: the log shows them, not the network's. */
 	headersPatched?: boolean
 	/** The request went out with the mock's body instead of the page's. */
 	requestPatched?: boolean
+	responseMerge?: 'applied' | 'skipped'
 	/** Sent from the panel through the page, not by the page itself. */
 	sentByMockman?: boolean
 	/** The collection scenario rule that answered the request. */
@@ -88,6 +89,8 @@ export interface IMockResponse {
 	openApiUrl?: string
 	status: number
 	response?: string
+	/** In merge mode response contains only the JSON Merge Patch for a real response. */
+	responseMode?: 'merge'
 	headers?: Headers
 	delay?: number
 	id: string

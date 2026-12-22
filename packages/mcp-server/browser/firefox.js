@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import net from 'node:net'
+import process from 'node:process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -16,8 +17,14 @@ import { isolatedRuntime } from './isolated.js'
 // Firefox's current RDP watcher API; exclusively a fresh synthetic profile.
 const profile = await mkdtemp(join(tmpdir(), 'mockman-firefox-'))
 const isolated = await isolatedRuntime(profile, 'firefox')
-const fixture = createServer((_req, res) => {
+const fixture = createServer((req, res) => {
+	// Load an application document, not Firefox's built-in JSON viewer.
+	if (req.url === '/') {
+		res.setHeader('Content-Type', 'text/html')
+		return res.end('<!doctype html><title>Mockman test application</title>')
+	}
 	res.setHeader('Content-Type', 'application/json')
+	if (req.url === '/api/profile') return res.end('{"user":{"name":"Anna","role":"reader"}}')
 	res.end('{"items":["network"]}')
 })
 await new Promise((resolve) => fixture.listen(0, '127.0.0.1', resolve))
@@ -31,7 +38,7 @@ await writeFile(
 	'user_pref("devtools.debugger.remote-enabled", true);\nuser_pref("devtools.chrome.enabled", true);\nuser_pref("devtools.debugger.prompt-connection", false);',
 )
 const child = spawn(
-	firefox.executablePath(),
+	process.env.FIREFOX_EXECUTABLE_PATH || firefox.executablePath(),
 	[
 		'--headless',
 		'--no-remote',
@@ -289,12 +296,34 @@ try {
 	const refreshed = await call('refresh_session', { ...identity(), documentId: state.documentId, collectionId: conditionalSaved.collectionId, expectedRevision: conditionalSaved.libraryRevision, runId: conditionalRun.runId, expectedGeneration: 0, counters: 'preserve' })
 	assert.equal(refreshed.generation, 1, JSON.stringify(refreshed))
 	const version = await evaluate(site.consoleActor, 'navigator.userAgent')
+	// Exercise the two native response APIs on a real document after stopping the MCP overlay.
+	await call('stop_session', {
+		...identity(), documentId: state.documentId, runId: conditionalRun.runId, expectedGeneration: 1,
+	})
+	const partial = {
+		id: 'partial', name: 'Role', method: 'GET', active: true, url: `${origin}/api/profile`,
+		status: 200, responseMode: 'merge', response: '{"user":{"role":"admin"}}',
+	}
+	await promise(bg.consoleActor, `new Promise(resolve => chrome.storage.local.get('mockman.extension.main.db', data => {
+		const store = data['mockman.extension.main.db']
+		chrome.storage.local.set({'mockman.extension.main.db':{...store,active:true,mocks:[...store.mocks,${JSON.stringify(partial)}]}}, resolve)
+	}))`)
+	const profileResult = { user: { name: 'Anna', role: 'admin' } }
+	await until(async () => (await promise(site.consoleActor, "fetch('/api/profile').then(r=>r.json())")).user.role === 'admin')
+	assert.deepEqual(await promise(site.consoleActor, "fetch('/api/profile').then(r=>r.json())"), profileResult)
+	assert.deepEqual(await promise(site.consoleActor, `new Promise(resolve => {
+		const xhr = new XMLHttpRequest()
+		xhr.open('GET', '/api/profile')
+		xhr.responseType = 'json'
+		xhr.onload = () => resolve(xhr.response)
+		xhr.send()
+	})`), profileResult)
 	await settings('disconnect')
 	assert.equal((await tool('list_connections')).length, 0)
 	console.log(
 		`${
 			version.match(/Firefox\/[\d.]+/)?.[0]
-		}: real extension pairing/settings API, save, run, conditional JSON matching, refresh, shared Logs, network fallback, capture and revoke passed in a temporary profile.`,
+		}: real extension pairing/settings API, save, run, conditional JSON matching, refresh, shared Logs, network fallback, partial fetch/XHR, capture and revoke passed in a temporary profile.`,
 	)
 } finally {
 	await client.close()

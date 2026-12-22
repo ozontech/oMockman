@@ -104,7 +104,7 @@ export const useGlobalMocksToggle = () => {
 		})
 			.then(() => {
 				const t = useGlobalStore.getState().t
-				toast[nextActive ? 'success' : 'info'](nextActive ? t.toast_mockingEnabled : t.toast_mockingDisabled, { position: 'bottom-right' })
+				toast[nextActive ? 'success' : 'info'](nextActive ? t.toast_mockingEnabled : t.toast_mockingDisabled)
 			})
 			.catch((error: unknown) => {
 				const t = useGlobalStore.getState().t

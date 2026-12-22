@@ -2,7 +2,21 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { zipSync } from 'fflate'
+import { deflateSync, zipSync } from 'fflate'
+
+const compression = { level: 6 }
+
+function packFiles(files) {
+	// Windows Explorer skipped a DEFLATE entry with equal compressed and original
+	// sizes in v2.5.0 (#24). Use ZIP's STORE method whenever compression saves nothing.
+	const entries = {}
+	for (const [name, data] of Object.entries(files)) {
+		entries[name] = deflateSync(data, compression).length < data.length
+			? data
+			: [data, { level: 0 }]
+	}
+	return zipSync(entries, compression)
+}
 
 const root = path.resolve(import.meta.dirname, '..')
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
@@ -34,6 +48,6 @@ for (const target of selected) {
 	const suffix = target === 'firefox' ? 'xpi' : 'zip'
 	fs.mkdirSync(path.join(root, 'release'), { recursive: true })
 	const destination = path.join(root, 'release', `omockman-${target}-v${version}.${suffix}`)
-	fs.writeFileSync(destination, zipSync(files, { level: 6 }))
+	fs.writeFileSync(destination, packFiles(files))
 	console.log(`Created ${path.relative(root, destination)}${target === 'firefox' ? ' (unsigned)' : ''}`)
 }

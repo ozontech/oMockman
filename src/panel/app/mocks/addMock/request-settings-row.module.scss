@@ -2,10 +2,30 @@
   align-items: flex-end;
 }
 
-.fixed80 {
+.fixed80,
+.serverStatus {
   flex: 0 0 80px;
 }
 
 .darkInput :global(.ui.input > input) {
   background-color: #222222 !important;
+}
+
+.serverStatus {
+  :global(.disabled.field),
+  :global(.disabled.field > label),
+  :global(.ui.disabled.input),
+  input:disabled {
+    opacity: 1 !important;
+  }
+
+  input:disabled {
+    color: #536579 !important;
+    background-color: #f4f7fa !important;
+  }
+}
+
+:global(body.dark) .serverStatus input:disabled {
+  color: #c3ceda !important;
+  background-color: #2e3540 !important;
 }

@@ -398,6 +398,54 @@ describe('applyFetchWrapper', () => {
 			expect(log.request?.originalBody).toBe('{"qty":1}')
 		})
 
+		it('merges JSON fields while preserving status, metadata, logs and header overrides', async () => {
+			const real = new Response('{"user":{"name":"Anna"},"tags":[1],"old":1}', {
+				status: 201, headers: { 'content-type': 'application/problem+json; charset=UTF-8', 'content-length': '44', 'content-encoding': 'gzip' },
+			})
+			Object.defineProperty(real, 'url', { value: PATCH_URL })
+			realFetch.mockResolvedValue(real)
+			const harness = attachFakeContentSide(() => ({
+				status: 0, response: '', headers: [],
+				network: {
+					responsePatch: '{"user":{"role":"admin"},"tags":[2],"old":null}',
+					responseHeaders: [{ name: 'x-mode', value: 'test' }],
+				},
+			}))
+			await harness.ready
+			applyFetchWrapper()
+			harness.setLogging(true)
+			await flushMicrotasks()
+			const response = await fetch(PATCH_URL)
+			const clone = response.clone()
+			expect(clone.url).toBe(PATCH_URL)
+			expect(clone.status).toBe(201)
+			expect(clone.headers.get('content-length')).toBeNull()
+			expect(clone.headers.get('content-encoding')).toBeNull()
+			expect(clone.headers.get('x-mode')).toBe('test')
+			expect(await clone.json()).toEqual({ user: { name: 'Anna', role: 'admin' }, tags: [2] })
+			await vi.waitFor(() => expect(harness.logs[0]?.message).toMatchObject({ isPatched: true, responseMerge: 'applied' }))
+			expect(realFetch).toHaveBeenCalledTimes(1)
+		})
+
+		it.each([
+			[500, '{}', 'application/json'],
+			[204, null, 'application/json'],
+			[200, 'not json', 'application/json'],
+			[200, '[1,2]', 'application/json'],
+			[200, '{}', 'text/event-stream'],
+			[200, '{}', 'text/plain'],
+		] as const)('leaves %s %s %s untouched when merging', async (status, body, type) => {
+			const real = new Response(body, { status, headers: { 'content-type': type } })
+			realFetch.mockResolvedValue(real)
+			await attachFakeContentSide(() => ({
+				status: 0, response: '', headers: [], network: { responsePatch: '{"enabled":true}' },
+			})).ready
+			applyFetchWrapper()
+			expect(await fetch(PATCH_URL)).toBe(real)
+			expect(await real.text()).toBe(body ?? '')
+			expect(realFetch).toHaveBeenCalledTimes(1)
+		})
+
 		it('sets mock headers on the real response and keeps them on clones', async () => {
 			realFetch.mockResolvedValue(new Response('{"real":true}', { status: 202, headers: { 'x-real': '1', 'x-env': 'stg' } }))
 			await attachFakeContentSide(() => ({

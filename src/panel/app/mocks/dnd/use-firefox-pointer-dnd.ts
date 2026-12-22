@@ -170,9 +170,11 @@ export function useFirefoxPointerDnd(params: UseFirefoxPointerDndParams): {
 		setDraggingRowId(null)
 		setHoverCollection(null)
 		setDropPreview({ rowId: null, position: null })
-		setTimeout(() => {
-			suppressClickRef.current = false
-		}, 0)
+		if (suppressClickRef.current) {
+			setTimeout(() => {
+				if (!pointerDragRef.current.active) suppressClickRef.current = false
+			}, 0)
+		}
 	}, [setDropPreview, setHoverCollection, stopPointerListeners])
 
 	const pointerMove = useCallback((ev: MouseEvent | PointerEvent) => {
@@ -302,7 +304,7 @@ export function useFirefoxPointerDnd(params: UseFirefoxPointerDndParams): {
 			const target = e.target as HTMLElement | null
 			if (target?.closest) {
 				if (target.closest?.(noDndSelector)) return
-				if (target.closest?.('input, textarea, button, select, a, [contenteditable="true"]')) return
+				if (target.closest?.('input, textarea, button:not([data-mm-drag-handle="1"]), select, a, [contenteditable="true"]')) return
 			}
 		} catch {
 			void 0

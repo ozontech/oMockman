@@ -42,6 +42,9 @@ function MockStatusBadge({ mock, t, isDark }: {
 	isDark: boolean
 }): React.ReactElement {
 	const apply = resolveMockApply(mock)
+	if (apply.responseBody && mock.responseMode === 'merge') {
+		return <Popup content={t.pane_mergeBadge} trigger={<Icon aria-label={t.pane_mergeBadge} name="code branch" color="blue" data-testid="response-merge-badge" />} />
+	}
 	if (apply.responseBody) return <StatusBadge value={mock.status} inverted={isDark} />
 	if (apply.requestBody) {
 		return <Popup content={t.log_patchedCall} trigger={<Icon name="exchange" color="yellow" data-testid="request-patch-badge" />} />

@@ -1,12 +1,13 @@
 import { libraryWriter } from './library-writer'
-import { handleCaptureCommand, revokeCaptures } from './capture'
-import { handleRunCommand, renewScopeRuns, stopScopeRuns } from './run-commands'
+import { handleCaptureCommand, isMcpCaptureEnabled, revokeCaptures } from './capture'
+import { handleRunCommand, renewScopeRuns, runningTabIds, stopScopeRuns } from './run-commands'
 import { handleScenarioCommand } from './scenario-commands'
 import { STORE_KEY } from './store-access'
 
 import { McpAccessError } from '@/services/mcp-access-error'
 import { getTab, queryTabs, storageGet, storageRemove, storageSet } from '@/services/extension-api'
 
+const MAX_PREVIOUS_TABS = 10
 const SESSION_KEY = 'mockman.mcp.connection'
 const ENDPOINT = 'ws://127.0.0.1:19772/mockman'
 interface TabGrant {
@@ -17,6 +18,7 @@ interface TabGrant {
 	allowCapture?: boolean
 }
 interface Trust extends TabGrant {
+	followBlocked?: boolean
 	followActive?: boolean
 	previousTabs?: TabGrant[]
 	connectionId: string
@@ -48,10 +50,11 @@ function isTrust(value: unknown): value is Trust {
 			(typeof value.tabId === 'number' && Number.isInteger(value.tabId))) &&
 		(value.origin === undefined || typeof value.origin === 'string') &&
 		(value.followActive === undefined || typeof value.followActive === 'boolean') &&
+		(value.followBlocked === undefined || typeof value.followBlocked === 'boolean') &&
 		(value.domainWide === undefined || typeof value.domainWide === 'boolean') &&
 		(value.previousTabs === undefined ||
 			(Array.isArray(value.previousTabs) &&
-				value.previousTabs.length <= 10 &&
+				value.previousTabs.length <= MAX_PREVIOUS_TABS &&
 				value.previousTabs.every(
 					(item) =>
 						object(item) &&
@@ -79,6 +82,7 @@ function snapshot() {
 	return {
 		status,
 		followActive: trust?.followActive === true,
+		followBlocked: trust?.followBlocked === true,
 		domainWide: trust?.domainWide === true,
 		connectionId: trust?.connectionId,
 		tabId: trust?.tabId,
@@ -134,27 +138,47 @@ async function hasAvailableTab(): Promise<boolean> {
 	return (await Promise.all((await grantedTabs(trust)).map((grant) => selectedTab(grant))))
 		.some((tabs) => tabs.length > 0)
 }
-/** Keep existing grants so switching focus never moves or stops an in-flight run. */
-async function followTab(tabId?: number, initial = false) {
-	if (!trust?.followActive) return
-	let tab = tabId === undefined ? (await queryTabs({ active: true, lastFocusedWindow: true }))[0] : await getTab(tabId)
-	if (initial && (!tab || !/^https?:\/\//.test(tab.url ?? ''))) {
-		const tabs = await queryTabs()
-		tab = tabs.filter((item) => /^https?:\/\//.test(item.url ?? ''))
-			.sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))[0]
-	}
+function permittedOrigin(tab: chrome.tabs.Tab | undefined, store: unknown): string | undefined {
 	if (tab?.id === undefined || !/^https?:\/\//.test(tab.url ?? '')) return
 	const origin = new URL(tab.url ?? '').origin
-	const data = await storageGet(chrome.storage.local, STORE_KEY)
-	if (!allowed(data[STORE_KEY], origin)) return
-	if (trust.tabId === tab.id && trust.origin === origin) return
-	const previousTabs = (trust.previousTabs ?? []).filter((item) => item.tabId !== tab.id)
-	if (trust.tabId !== undefined && trust.origin) {
-		if (previousTabs.length >= 10) throw new Error('Too many granted tabs')
+	return allowed(store, origin) ? origin : undefined
+}
+
+/** Only an explicit enable from the extension page can choose a background tab. */
+async function followTab(tabId?: number, initial = false) {
+	if (!trust?.followActive) return
+	const [tab, data] = await Promise.all([
+		tabId === undefined ? queryTabs({ active: true, lastFocusedWindow: true }).then(([active]) => active) : getTab(tabId),
+		storageGet(chrome.storage.local, STORE_KEY),
+	])
+	const store = data[STORE_KEY]
+	let candidate = tab
+	if (initial && (!tab || !/^https?:\/\//.test(tab.url ?? ''))) {
+		candidate = (await queryTabs()).filter((item) => permittedOrigin(item, store))
+			.sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))[0]
+	}
+	const origin = permittedOrigin(candidate, store)
+	if (candidate?.id === undefined || !origin) return
+	if (trust.tabId === candidate.id && trust.origin === origin && !trust.followBlocked) return
+
+	const previousTabs = (trust.previousTabs ?? []).filter((item) =>
+		item.tabId !== candidate.id && item.origin && allowed(store, item.origin))
+	if (trust.tabId !== undefined && trust.tabId !== candidate.id && trust.origin && allowed(store, trust.origin)) {
 		previousTabs.push({ tabId: trust.tabId, origin: trust.origin,
 			allowCapture: trust.allowCapture === true, allowScenarioWrites: trust.allowScenarioWrites === true })
 	}
-	trust = { ...trust, tabId: tab.id, origin, domainWide: false, previousTabs }
+	if (previousTabs.length > MAX_PREVIOUS_TABS) {
+		const running = await runningTabIds(trust.connectionId)
+		const index = previousTabs.findIndex(({ tabId: id }) =>
+			id !== undefined && !running.has(id) && !isMcpCaptureEnabled(id))
+		if (index < 0) {
+			trust = { ...trust, followBlocked: true }
+			await persist()
+			return
+		}
+		previousTabs.splice(index, 1)
+	}
+	trust = { ...trust, tabId: candidate.id, origin, domainWide: false, previousTabs, followBlocked: false }
 	await persist()
 }
 function scheduleFollow(tabId?: number) {
@@ -163,6 +187,19 @@ function scheduleFollow(tabId?: number) {
 // Events also work while the settings page is closed. Extension/service pages are ignored.
 if (typeof chrome !== 'undefined') {
 	chrome.tabs?.onActivated?.addListener(() => scheduleFollow())
+	chrome.tabs?.onRemoved?.addListener((tabId) => {
+		void queueSettings(async () => {
+			if (!trust?.followActive) return
+			const previousTabs = trust.previousTabs?.filter((grant) => grant.tabId !== tabId)
+			if (trust.tabId === tabId) {
+				trust = { ...trust, tabId: undefined, origin: undefined, previousTabs }
+			} else if (previousTabs?.length !== trust.previousTabs?.length) {
+				trust = { ...trust, previousTabs }
+			} else return
+			await persist()
+			await followTab()
+		}).catch(() => undefined)
+	})
 	chrome.tabs?.onUpdated?.addListener((_tabId, change, tab) => {
 		if (trust?.followActive && change.url && tab?.active) scheduleFollow()
 	})
@@ -262,6 +299,8 @@ function connect(code?: string) {
 			status.startsWith('connected') &&
 			typeof message.id === 'string'
 		) {
+			await settingsQueue
+			if (current !== generation || !trust) return
 			const selected = trust
 			const rawParams = object(message.params) ? message.params : {}
 			const { tabId: requestedTabId, ...params } = rawParams
@@ -329,6 +368,8 @@ function connect(code?: string) {
 					mutations: grant.allowScenarioWrites === true,
 					maxCommandBytes: 2 * 1024 * 1024,
 				}
+			} else if (selected.followBlocked && requestedTabId === undefined) {
+				result = { kind: 'error', retryable: false, code: 'ACCESS_DENIED', message: 'Active tab unavailable. Stop an existing run or capture, or specify an authorized tabId.' }
 			} else if (captureCommands.includes(message.command) && grant.tabId !== undefined) {
 				result = await handleCaptureCommand(message.command, params, {
 					...access,
@@ -371,7 +412,11 @@ let settingsQueue: Promise<unknown> = Promise.resolve()
 
 /** Serialize settings changes so stale tab lookups cannot restore revoked trust. */
 export function handleMcpPanelCommand(request: Record<string, unknown>): Promise<unknown> {
-	const result = settingsQueue.then(() => handlePanelCommand(request))
+	return queueSettings(() => handlePanelCommand(request))
+}
+
+function queueSettings(work: () => Promise<unknown>) {
+	const result = settingsQueue.then(work)
 	settingsQueue = result.catch(() => undefined)
 	return result
 }
@@ -384,7 +429,7 @@ async function handlePanelCommand(request: Record<string, unknown>): Promise<unk
 	}
 	if (request.action === 'follow_active') {
 		if (!trust || typeof request.allowed !== 'boolean') throw new Error('Pair first')
-		trust = { ...trust, followActive: request.allowed, domainWide: false }
+		trust = { ...trust, followActive: request.allowed, domainWide: false, followBlocked: false }
 		if (request.allowed) await followTab(undefined, true)
 		await persist()
 		return snapshot()
@@ -460,6 +505,7 @@ async function handlePanelCommand(request: Record<string, unknown>): Promise<unk
 			...trust,
 			previousTabs: [],
 			followActive: false,
+			followBlocked: false,
 			tabId: request.tabId,
 			origin: url.origin,
 			domainWide: request.domainWide === true,

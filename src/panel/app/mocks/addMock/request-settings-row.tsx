@@ -4,6 +4,7 @@ import { Form } from 'semantic-ui-react'
 import { MethodToggle } from './controls'
 import s from './request-settings-row.module.scss'
 
+import { useGlobalStore } from '@/panel/app/store'
 import { safeNumberInt } from '@/services/number'
 import type { IMockResponseRaw } from '@/interface/mock'
 import type { MethodEnum } from '@/interface/network'
@@ -20,6 +21,7 @@ export const RequestSettingsRow: React.FC<{
 	/** Set when the status is not mocked; the text says why. */
 	statusDisabledReason?: string
 }> = ({ isDark, method, onMethodChange, statusInput, onStatusInputChange, delay, onDelayChange, statusDisabledReason }) => {
+	const t = useGlobalStore((s) => s.t)
 	return (
 		<Form.Group className={s.row}>
 			<MethodToggle
@@ -27,7 +29,7 @@ export const RequestSettingsRow: React.FC<{
 				onChange={onMethodChange}
 				isDark={isDark}
 			/>
-			<Form.Field className={s.fixed80} title={statusDisabledReason}>
+			<Form.Field className={statusDisabledReason ? s.serverStatus : s.fixed80} title={statusDisabledReason}>
 				<Form.Input
 					className={['compact-number', isDark ? s.darkInput : ''].filter(Boolean).join(' ')}
 					required={!statusDisabledReason}
@@ -35,9 +37,9 @@ export const RequestSettingsRow: React.FC<{
 					type="text"
 					inputMode="numeric"
 					pattern="[0-9]*"
-					label="Status"
+					label={t.mock_statusLabel}
 					placeholder="200"
-					value={statusInput}
+					value={statusDisabledReason ? t.pane_server : statusInput}
 					onChange={(e) => {
 						const raw = e.currentTarget?.value ?? ''
 						const next = raw.replace(/\D+/g, '').slice(0, 3)
@@ -54,7 +56,7 @@ export const RequestSettingsRow: React.FC<{
 					type="text"
 					inputMode="numeric"
 					pattern="[0-9]*"
-					label="Delay (ms)"
+					label={t.mocks_colDelay}
 					placeholder=""
 					value={delay ?? ''}
 					onChange={(_, data) => onDelayChange(parsePositiveIntFromInput(data.value))}

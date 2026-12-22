@@ -16,6 +16,7 @@ export interface IBridgeMockAnswer {
 	/** Set: the request goes to the network, changed as below, and nothing is served. */
 	network?: {
 		requestPatch?: IRequestPatch
+		responsePatch?: string
 		/** Set on the real response, replacing a header of the same name. */
 		responseHeaders?: Array<{ name: string; value: string }>
 	}

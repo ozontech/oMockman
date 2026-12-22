@@ -56,6 +56,7 @@ export interface LogPatch {
 	/** What the page sent, when the body was replaced. */
 	originalBody?: { text: string; tooLarge: boolean }
 	headers?: boolean
+	responseMerge?: ILog['responseMerge']
 }
 
 /** Marks a log whose request went to the network changed by a mock. */
@@ -64,9 +65,12 @@ export function markPatchedRequest(message: unknown, patch: LogPatch): void {
 		isPatched?: boolean
 		headersPatched?: boolean
 		requestPatched?: boolean
+		responseMerge?: ILog['responseMerge']
 		request?: Record<string, unknown>
 	} | undefined
 	if (!log?.request) return
+	if (patch.responseMerge) log.responseMerge = patch.responseMerge
+	if (patch.responseMerge === 'skipped' && !patch.headers && !patch.originalBody) return
 	log.isPatched = true
 	if (patch.headers) log.headersPatched = true
 	if (patch.originalBody) log.requestPatched = true

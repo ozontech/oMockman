@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 
 import { safeNumberInt } from '@/services/number'
 import { MethodEnum } from '@/interface'
-import { buildMockPayload, isAddMockFormValid } from '@/panel/app/mocks/addMock/utils'
+import { coerceToRawMock } from '@/services/mock-import'
+import { addMockFormIssues, buildMockPayload, isAddMockFormValid } from '@/panel/app/mocks/addMock/utils'
 
 vi.stubGlobal('safeNumberInt', safeNumberInt)
 
@@ -106,9 +107,9 @@ describe('isAddMockFormValid', () => {
 		expect(isAddMockFormValid({ name: 'Test', url: '/api/test', status: 200, response: '' })).toBe(true)
 	})
 
-	it('returns false for a header without name or value', () => {
+	it('requires a header name but accepts an empty value from a real response', () => {
 		expect(isAddMockFormValid({ name: 'Test', url: '/api/test', status: 200, headers: [{ name: '', value: 'value' }] })).toBe(false)
-		expect(isAddMockFormValid({ name: 'Test', url: '/api/test', status: 200, headers: [{ name: 'Header', value: '' }] })).toBe(false)
+		expect(isAddMockFormValid({ name: 'Test', url: '/api/test', status: 200, headers: [{ name: 'Header', value: '' }] })).toBe(true)
 	})
 
 	it('returns true for valid headers', () => {
@@ -125,4 +126,19 @@ describe('isAddMockFormValid', () => {
 			headers: [{ name: 'Content-Type', value: 'application/json' }],
 		})).toBe(true)
 	})
+})
+
+it('accepts only object patches and preserves merge mode on import', () => {
+	const draft = { responseMode: 'merge' as const, name: 'Role', url: '/user', response: '{"role":"admin"}' }
+	expect(isAddMockFormValid(draft)).toBe(true)
+	expect(isAddMockFormValid({ ...draft, response: '[]' })).toBe(false)
+	expect(addMockFormIssues({ ...draft, response: ' { } ' })).toContain('pane_emptyMerge')
+	expect(coerceToRawMock(JSON.parse(JSON.stringify(buildMockPayload(draft))))).toMatchObject(draft)
+})
+
+it('identifies the hidden header row and clears errors when fixed or disabled', () => {
+	const draft = { name: 'Test', url: '/users', headers: [{ name: 'x', value: '' }, { name: '', value: '' }], status: 200 }
+	expect(addMockFormIssues({ ...draft, response: '{' })).toEqual(['pane_requestPatchInvalidJson', { headerRow: 2 }])
+	expect(addMockFormIssues({ ...draft, response: '{}' })).toEqual([{ headerRow: 2 }])
+	expect(addMockFormIssues({ ...draft, response: '{}', apply: { requestBody: false, responseBody: true, responseHeaders: false } })).toEqual([])
 })

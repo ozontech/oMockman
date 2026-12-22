@@ -42,6 +42,8 @@ export function useAddMockFormState(input: UseAddMockFormStateInput): UseAddMock
 		delay: selectedMock?.delay,
 		active: selectedMock?.active ?? true,
 		response: selectedMock?.response || '',
+		responseMode: selectedMock?.responseMode,
+		responseTooLargeBytes: selectedMock?.responseTooLargeBytes,
 		headers: Array.isArray(selectedMock?.headers) ? selectedMock?.headers : [],
 		description: selectedMock?.description || '',
 		createdOn: selectedMock?.createdOn,

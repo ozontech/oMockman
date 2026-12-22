@@ -12,9 +12,9 @@ export const RecordButton: React.FC = () => {
 
 	const handleClick = () => {
 		if (recording) {
-			toast.info(t.header_recordStopped, { autoClose: 2500, position: 'bottom-right' })
+			toast.info(t.header_recordStopped)
 		} else {
-			toast.success(t.header_recordStarted, { autoClose: 2500, position: 'bottom-right' })
+			toast.success(t.header_recordStarted)
 		}
 		toggleRecording()
 	}

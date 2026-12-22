@@ -11,6 +11,7 @@ import { useGlobalStore } from './store'
 import type { GlobalStoreState } from './store'
 
 export const AppProvider: FC<PropsWithChildren<GlobalStoreState['meta']>> = (props) => {
+	const notificationSide = useGlobalStore((s) => s.notificationSide)
 	const resolvedScheme = useGlobalStore((s) => s.resolvedScheme)
 
 	useEffect(() => {
@@ -30,8 +31,8 @@ export const AppProvider: FC<PropsWithChildren<GlobalStoreState['meta']>> = (pro
 		>
 			<App {...props} />
 			<ToastContainer
-				position="bottom-right"
-				autoClose={3000}
+				position={notificationSide === 'left' ? 'bottom-left' : 'bottom-right'}
+				autoClose={2000}
 				hideProgressBar={false}
 				newestOnTop={false}
 				closeOnClick

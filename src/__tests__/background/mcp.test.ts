@@ -37,7 +37,7 @@ it('exposes only a selected permitted tab, blocks mutations and revokes credenti
 	const remove = vi.fn().mockResolvedValue(undefined)
 	vi.stubGlobal('WebSocket', FakeSocket)
 	vi.stubGlobal('chrome', {
-		runtime: { getManifest: () => ({ version: '2.5.0' }) },
+		runtime: { getManifest: () => ({ version: '2.5.1' }) },
 		tabs: {
 			get: vi.fn(async (id: number) => ({ id, url: id === 8 ? 'https://app.example.test/second' : id === 9 ? 'https://ungranted.example.test/' : id === 10 ? 'chrome-extension://mockman/settings' : url })),
 			query: vi.fn(async () => [
@@ -133,7 +133,7 @@ it('serializes disconnect behind an outstanding tab selection without restoring 
 	)
 	vi.stubGlobal('WebSocket', FakeSocket)
 	vi.stubGlobal('chrome', {
-		runtime: { getManifest: () => ({ version: '2.5.0' }) },
+		runtime: { getManifest: () => ({ version: '2.5.1' }) },
 		tabs: { get },
 		storage: {
 			session: {
@@ -170,4 +170,57 @@ it('serializes disconnect behind an outstanding tab selection without restoring 
 		tabId: undefined,
 	})
 	expect(vi.getTimerCount()).toBe(0)
+})
+
+it('follows permitted activations beyond the history limit and drops closed tabs', async () => {
+	vi.resetModules()
+	vi.useFakeTimers()
+	vi.stubGlobal('WebSocket', FakeSocket)
+	const origin = 'https://app.example.test'
+	let active = 20
+	let activate!: () => void
+	let remove!: (id: number) => void
+	const tab = (id: number) => ({
+		id, lastAccessed: id, url: id === 20 ? 'chrome-extension://mockman/settings' :
+			id === 19 ? 'https://not-allowed.test/' : origin,
+	})
+	vi.stubGlobal('chrome', {
+		runtime: { getManifest: () => ({ version: '2.5.1' }) },
+		tabs: {
+			get: async (id: number) => tab(id),
+			query: async (query: chrome.tabs.QueryInfo) => query.active ? [tab(active)] : [tab(1), tab(19), tab(20)],
+			onActivated: { addListener: (listener: typeof activate) => { activate = listener } },
+			onRemoved: { addListener: (listener: typeof remove) => { remove = listener } },
+		},
+		storage: {
+			session: { get: async () => ({}), set: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined) },
+			local: { get: async () => ({ 'mockman.extension.main.db': { sitePermissions: { [origin]: {} } } }) },
+		},
+	})
+	const { handleMcpPanelCommand: command } = await import('@/background/mcp')
+	await command({ action: 'pair', code: '0123456789abcdef' })
+	const ws = sockets[0]
+	await ws.receive({ version: 1, type: 'connected', connectionId: 'profile', token: 'a'.repeat(64) })
+	expect(await command({ action: 'follow_active', allowed: true })).toMatchObject({ tabId: 1 })
+	for (let id = 2; id <= 12; id++) {
+		active = id
+		activate()
+		expect(await command({ action: 'status' })).toMatchObject({ tabId: id, followActive: true })
+	}
+	const capture = await import('@/background/capture')
+	const busy = vi.spyOn(capture, 'isMcpCaptureEnabled').mockReturnValue(true)
+	try {
+		active = 13
+		activate()
+		expect(await command({ action: 'status' })).toMatchObject({ tabId: 12, followBlocked: true })
+		await ws.receive({ version: 1, type: 'command', command: 'get_scenario_state', id: 'blocked' })
+		expect(ws.sent.at(-1)?.result).toMatchObject({ kind: 'error', code: 'ACCESS_DENIED' })
+	} finally {
+		busy.mockRestore()
+	}
+	remove(3)
+	expect(await command({ action: 'status' })).toMatchObject({ tabId: 13, followBlocked: false })
+	await ws.receive({ version: 1, type: 'command', command: 'list_tabs', id: 'list' })
+	expect(ws.sent.at(-1)?.result).toEqual([13, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((tabId) => ({ tabId, origin })))
+	await command({ action: 'disconnect' })
 })

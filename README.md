@@ -75,6 +75,21 @@ oMockman covers the whole mocking workflow inside DevTools:
 The quickest route is the other way round: in **Logs**, find the request, press
 **Mock**, and the form opens pre-filled with the real request and response.
 
+### Override selected response fields
+
+To keep a user's balance up to date while testing an admin view, leave only
+`{"user":{"role":"admin"}}` in **Response Body**, turn on **Live request** and save.
+The switch keeps the editor contents, so remove any fields you want the server to supply.
+
+**The next matching request reaches the server.** Operations such as POST and
+DELETE can change server data. The page receives the real status and the merged
+response. Nested objects merge, arrays are replaced in full, and `null`
+removes a field. Turning the switch off restores full response mocking.
+
+This works with `fetch` and asynchronous XHR for successful JSON object responses
+up to 20 MiB. If the merge is skipped, the body stays unchanged and **Logs**
+shows a warning.
+
 ---
 
 ## Installing
@@ -283,6 +298,7 @@ the extension can reach is on by default.
 | Allow local OpenAPI sources (localhost, private addresses) | Settings → Other | off |
 | Environment variables for URLs (`{BASE_URL}`) | Settings → Environment & Variables | one empty `default` profile |
 | Theme | Settings → Other | follows the system on first run |
+| Notifications (two seconds) | Settings → Other | bottom right |
 | Language | Settings → Other | English |
 | Logging of requests | header toggle | on, only while the panel is open |
 | Recording responses into mocks | header toggle | off |

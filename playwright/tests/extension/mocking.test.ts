@@ -291,6 +291,96 @@ test.describe('Mockman interception', { tag: '@extension' }, () => {
 		expect(result).toEqual({ body: REAL_BODY, feature: 'on' })
 	})
 
+	test('shows hidden header errors and accepts a named header with an empty value', async () => {
+		const launched = await launch({ ...store, mocks: [] })
+		context = launched.context
+		const panel = await context.newPage()
+		await panel.goto(`chrome-extension://${new URL(launched.worker.url()).host}/public/html/panel.html`)
+		await panel.getByTestId('add-mock-button').click()
+		const save = panel.getByTestId('mock-save-button')
+		const reasons = panel.getByTestId('mock-save-reasons')
+		await expect(save).toBeDisabled()
+		await expect(reasons).toBeEmpty()
+		await panel.getByTestId('mock-name-input').locator('input').fill('Empty header')
+		await panel.getByTestId('mock-url-input').fill(SITE + HEADERS_PATH)
+		await panel.getByTestId('tab-response-headers').click()
+		await panel.getByRole('button', { name: 'Add Header' }).click()
+		await panel.getByTestId('tab-response-body').click()
+		await expect(reasons).toContainText('Response headers, row 1')
+		await expect(save).toBeDisabled()
+		await panel.getByTestId('tab-response-headers').click()
+		await panel.locator('input[name="headerName0"]').fill('X-Test')
+		await expect(reasons).toBeEmpty()
+		await save.click()
+		await expect(panel.getByTestId('mock-row').first()).toContainText('Empty header')
+	})
+
+	test('merges response fields from the panel into fresh fetch and XHR responses', async () => {
+		const launched = await launch({ ...store, mocks: [] })
+		context = launched.context
+		const page = await openSite(context)
+		const url = SITE + HEADERS_PATH
+		let hits = 0
+		await page.route(url, (route) => route.fulfill({
+			status: 201, contentType: 'application/json', headers: { 'x-source': 'server' },
+			body: JSON.stringify({ user: { role: 'reader', name: 'Anna' }, balance: ++hits, old: true }),
+		}))
+		const panel = await context.newPage()
+		await panel.goto(`chrome-extension://${new URL(launched.worker.url()).host}/public/html/panel.html`)
+		await panel.getByTestId('add-mock-button').click()
+		await panel.getByTestId('mock-name-input').locator('input').fill('N'.repeat(160))
+		await panel.getByTestId('mock-url-input').fill(url)
+		const editor = panel.locator('.ui.tab.active .cm-content')
+		const patch = '{"user":{"role":"admin"},"old":null}'
+		await editor.fill(patch)
+		const fromServer = panel.getByTestId('response-merge')
+		await fromServer.click()
+		await expect(editor).toHaveText(patch)
+		expect(hits).toBe(0)
+		await panel.getByTestId('mock-save-button').click()
+		await expect(panel.getByTestId('response-merge-badge')).toBeVisible()
+		expect(hits).toBe(0)
+		await panel.locator('.Toastify__close-button').first().click({ timeout: 5000 })
+		await page.bringToFront()
+		const result = await page.evaluate(async (endpoint) => {
+			const res = await fetch(endpoint)
+			const clone = res.clone()
+			const xhr = new XMLHttpRequest()
+			const send = (type: 'json' | 'text') => new Promise((resolve, reject) => {
+				xhr.open('GET', endpoint)
+				xhr.responseType = type
+				xhr.onerror = reject
+				xhr.onreadystatechange = () => {
+					if (xhr.readyState === 4) resolve({
+						body: type === 'json' ? xhr.response : JSON.parse(xhr.responseText),
+						source: xhr.getResponseHeader('x-source'), length: xhr.getResponseHeader('content-length'), status: xhr.status,
+					})
+				}
+				xhr.send()
+			})
+			return [
+				{ body: await clone.json(), source: res.headers.get('x-source'), length: res.headers.get('content-length'), status: res.status },
+				await send('json'), await send('text'),
+			]
+		}, url)
+		expect(hits).toBe(3)
+		expect(result).toEqual([1, 2, 3].map((balance) => ({
+			body: { user: { role: 'admin', name: 'Anna' }, balance }, source: 'server', length: null, status: 201,
+		})))
+		await panel.bringToFront()
+		await panel.getByTestId('mock-row').first().hover()
+		await panel.getByTestId('mock-edit-button').first().click()
+		await expect(fromServer).toBeChecked()
+		await fromServer.click()
+		await expect(editor).toContainText('admin')
+		await editor.fill('{"full":true}')
+		await panel.getByTestId('mock-save-button').click()
+		await expect(panel.getByTestId('response-merge-badge')).toHaveCount(0)
+		await page.bringToFront()
+		expect(await page.evaluate((endpoint) => fetch(endpoint).then((r) => r.json()), url)).toEqual({ full: true })
+		expect(hits).toBe(3)
+	})
+
 	test('patches the request body set up in the panel form', async () => {
 		const launched = await launch({ ...store, mocks: [] })
 		context = launched.context
