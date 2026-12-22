@@ -28,6 +28,7 @@ export const useAddBulkMock = () => {
 				active: d.active ?? true,
 				createdOn: d.createdOn ?? Date.now(),
 				response: d.response ?? '',
+				responseMode: d.responseMode,
 				headers: d.headers ?? [],
 				description: d.description ?? '',
 				dynamic: d.dynamic ?? false,
@@ -44,10 +45,7 @@ export const useAddBulkMock = () => {
 			storeActions.refreshContentStore(tabId)
 
 		} catch (err) {
-			toast.error(describeSaveError(err, useGlobalStore.getState().t, 'Cannot mock network calls.'), {
-				autoClose: 5000,
-				position: 'top-right',
-			})
+			toast.error(describeSaveError(err, useGlobalStore.getState().t, 'Cannot mock network calls.'))
 		}
 	}
 }

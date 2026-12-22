@@ -42,6 +42,7 @@ export function buildAddMockPanes(
 	ai: IBuildAddMockPanesAIOptions,
 	request: RequestBodyTools,
 	selectTab: (index: number) => void,
+	switchResponseMode: () => void,
 ) {
 	const { diagnostics: openApiDiagnostics, summary: diagnosticsSummary } = buildBodyDiagnostics(openApiValidation, values.response)
 
@@ -77,13 +78,25 @@ export function buildAddMockPanes(
 				<ApplyPane key="response-body" isDark={isDark} on={apply.responseBody}>
 					<Form.Field>
 						<div className={panesS.responseHeaderRow}>
-							<label>
-								{t.pane_responseLabel}
-								{diagnosticsSummary ? (
-									<span className={panesS.responseHeaderMeta}>{diagnosticsSummary}</span>
-								) : null}
-							</label>
-							<div className={panesS.responseHeaderActions}>
+							<strong>{t.pane_responseLabel}</strong>
+							<button
+								type="button"
+								role="switch"
+								aria-checked={values.responseMode === 'merge'}
+								className={panesS.serverSwitch}
+								title={values.method && values.method !== 'GET'
+									? `${t.pane_serverSwitchHint} ${t.pane_mergeWrite}`
+									: t.pane_serverSwitchHint}
+								data-testid="response-merge"
+								disabled={ai.generating}
+								onClick={switchResponseMode}
+							>
+								{t.pane_serverSwitch}
+							</button>
+						</div>
+						<div className={panesS.responseHeaderRow}>
+							{diagnosticsSummary ? <span className={panesS.responseHeaderMeta}>{diagnosticsSummary}</span> : null}
+							<div className={`${panesS.responseHeaderActions} ${panesS.responseTools}`}>
 								<GenerateSplitButton isDark={isDark} ai={ai} />
 								<Button
 									size="mini"
@@ -135,14 +148,14 @@ export function buildAddMockPanes(
 								ref={responseEditorRef}
 								value={values.response ?? ''}
 								isDark={isDark}
-								placeholder="Enter valid JSON or leave empty"
+								placeholder={values.responseMode === 'merge' ? '{"user":{"role":"admin"}}' : 'Enter valid JSON or leave empty'}
 								externalDiagnostics={openApiDiagnostics}
 								readOnly={ai.generating || !apply.responseBody}
 								onChange={(val: string) => setValues((prev) => ({ ...prev, response: val, responseTooLargeBytes: undefined }))}
 							/>
 						</div>
 					</Form.Field>
-					</ApplyPane>
+				</ApplyPane>
 			),
 		},
 		{
@@ -177,7 +190,6 @@ export function buildAddMockPanes(
 									</Form.Field>
 									<Form.Field className={`${s.headerField} ${s.valueField}`}>
 										<Form.Input
-											required
 											placeholder={t.pane_headerValuePlaceholder}
 											name={`headerValue${i}`}
 											value={h.value}
@@ -203,7 +215,7 @@ export function buildAddMockPanes(
 								</Form.Group>
 							))}
 					</div>
-					</ApplyPane>
+				</ApplyPane>
 			),
 		},
 		{
@@ -219,7 +231,7 @@ export function buildAddMockPanes(
 							ai={request.ai}
 							editorRef={request.editorRef}
 						/>
-					</ApplyPane>
+				</ApplyPane>
 			),
 		},
 	]

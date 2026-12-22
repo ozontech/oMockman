@@ -46,6 +46,14 @@ const persist = async () => {
 	if (chrome.storage.session) await storageSet(chrome.storage.session, { [KEY]: tracked })
 }
 
+/** Wait for restored and in-flight runs before evicting an MCP tab grant. */
+export function runningTabIds(owner: string): Promise<Set<number>> {
+	return serial(async () => {
+		await ready
+		return new Set(tracked.filter((run) => run.owner === owner).map((run) => run.tabId))
+	})
+}
+
 function send(tabId: number, message: Record<string, unknown>): Promise<RunState> {
 	return new Promise((resolve, reject) => {
 		const timeout = setTimeout(() => reject(new Error('APPLY_TIMEOUT')), 3000)

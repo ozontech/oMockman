@@ -314,41 +314,17 @@ export const Mocks: React.FC = () => {
 		}
 	}, [])
 
-	const performDrop = useCallback(
-		(e: React.DragEvent, containerId: string | null, index?: number, payload?: DragEntryPayload | null) => {
-			if (isFirefox) return
-			const data = payload ?? getDragPayload(e)
-			if (!data) return
-			if (data.type === 'collection' && !canMoveCollectionTo(data.id, containerId)) {
-				toast.info(t.mocks_maxDepth)
-				clearPreview()
-				isInternalDragRef.current = false
-				return
-			}
-			ensureCollectionExpanded(containerId)
-			collectionActions.moveEntry({
-				entryType: data.type,
-				entryId: data.id,
-				from: { containerId: null, index: 0 },
-				to: { containerId, index: typeof index === 'number' ? index : 9999 },
-			})
-			if (data.type === 'mock') {
-				markMoved(data.id)
-			}
-			clearPreview()
-			isInternalDragRef.current = false
-		},
-		[canMoveCollectionTo, clearPreview, collectionActions, ensureCollectionExpanded, getDragPayload, markMoved],
-	)
-
 	const performDropByPayload = useCallback(
 		(containerId: string | null, index: number | undefined, payload: DragEntryPayload) => {
+			if (payload.type === 'collection' && payload.id === containerId) {
+				clearPreview()
+				return
+			}
 			if (payload.type === 'collection' && !canMoveCollectionTo(payload.id, containerId)) {
 				toast.info(t.mocks_maxDepth)
 				clearPreview()
 				return
 			}
-			ensureCollectionExpanded(containerId)
 			collectionActions.moveEntry({
 				entryType: payload.type,
 				entryId: payload.id,
@@ -360,7 +336,18 @@ export const Mocks: React.FC = () => {
 			}
 			clearPreview()
 		},
-		[canMoveCollectionTo, clearPreview, collectionActions, ensureCollectionExpanded, markMoved],
+		[canMoveCollectionTo, clearPreview, collectionActions, markMoved, t.mocks_maxDepth],
+	)
+
+	const performDrop = useCallback(
+		(e: React.DragEvent, containerId: string | null, index?: number, payload?: DragEntryPayload | null) => {
+			if (isFirefox) return
+			const data = payload ?? getDragPayload(e)
+			isInternalDragRef.current = false
+			if (data) performDropByPayload(containerId, index, data)
+			else clearPreview()
+		},
+		[clearPreview, getDragPayload, performDropByPayload],
 	)
 
 	const applyPreviewFromIntent = useCallback((row: Row, intent: ReturnType<typeof computeDropIntent>, payload: DragEntryPayload) => {
@@ -382,7 +369,7 @@ export const Mocks: React.FC = () => {
 		enabled: isFirefox,
 		rows,
 		applyPreviewFromIntent,
-		onDropByIntent: (containerId, index, payload) => performDropByPayload(containerId, index, payload),
+		onDropByIntent: performDropByPayload,
 		clearPreview,
 		setDropPreview,
 		setHoverCollection,
@@ -488,7 +475,9 @@ export const Mocks: React.FC = () => {
 		editCol,
 		setEditCol,
 		expanded,
-		toggleExpanded,
+		toggleExpanded: (id) => {
+			if (editCol?.id !== id && !(isFirefox && suppressClickRef.current)) toggleExpanded(id)
+		},
 		expandToFirstActive,
 		getRowPath,
 		getCellDndHandlers,
@@ -628,11 +617,6 @@ export const Mocks: React.FC = () => {
 							const editingThisRow = editCol?.id === row.node.id
 							return {
 								draggable: !isFirefox && !editingThisRow,
-								onClick: (e: React.MouseEvent) => {
-									if (!e.currentTarget.contains(e.target as Node)) return
-									if (editingThisRow || (isFirefox && suppressClickRef.current)) return
-									toggleExpanded(row.node.id)
-								},
 								...(isFirefox ? getRowPointerHandlers({ type: 'collection', id: row.node.id }) : {}),
 								onDragStart: (e: React.DragEvent) => {
 									if (isFirefox) return

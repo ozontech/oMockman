@@ -109,6 +109,10 @@
 	transition: background-color 120ms ease;
 }
 
+.row[data-row-type='collection'] {
+	cursor: default;
+}
+
 .columnDropIndicator {
 	position: absolute;
 	top: 0;

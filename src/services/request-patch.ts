@@ -24,7 +24,8 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
 /** RFC 7386: a non-object patch replaces the target, `null` removes a field. */
 export function jsonMergePatch(target: unknown, patch: unknown): unknown {
 	if (!isPlainObject(patch)) return patch
-	const result: JsonObject = isPlainObject(target) ? { ...target } : {}
+	// JSON keys (including __proto__) are data, never prototype setters.
+	const result: JsonObject = Object.assign(Object.create(null), isPlainObject(target) ? target : {})
 	for (const [key, value] of Object.entries(patch)) {
 		if (value === null) delete result[key]
 		else result[key] = jsonMergePatch(result[key], value)

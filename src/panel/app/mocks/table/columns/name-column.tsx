@@ -99,14 +99,17 @@ if (name && name !== row.node.name) {
 									/>
 								</span>
 							) : (
-								<span
-									data-mm-no-dnd="1"
+								<button
+									type="button"
+									aria-expanded={expanded.has(row.node.id)}
+									onClick={() => toggleExpanded(row.node.id)}
+									data-mm-drag-handle="1"
 									className={s.collectionNameLabel}
 									onMouseDown={(e) => e.stopPropagation()}
 								>
 									<Icon name="folder" />
 									<span className={s.collectionNameText}>{row.node.name}</span>
-								</span>
+								</button>
 							)}
 						</div>
 						<div className={s.collectionNameControls}>
@@ -132,6 +135,7 @@ if (name && name !== row.node.name) {
 								icon
 								basic
 								color="grey"
+								aria-expanded={expanded.has(row.node.id)}
 								title={expanded.has(row.node.id) ? t.mocks_collapse : t.mocks_expand}
 								onClick={(e) => {
 									e.stopPropagation()

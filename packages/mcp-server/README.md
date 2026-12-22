@@ -66,6 +66,12 @@ After edits use `refresh_session`; after navigation start against the new docume
 Pin `tabId` for multi-step workflows even when following the active tab is enabled.
 Site permission applies to the application origin; API hosts may differ.
 
+While following, commands without a `tabId` target the selected allowed tab.
+Manual tab selection turns following off. Mockman keeps up to ten previous tabs
+and drops the oldest one without a running session or capture first. If all are
+busy, commands without a target are rejected. Stop a session or capture,
+activate the desired tab again and retry the command.
+
 ## Recorded traffic
 
 `search_requests` searches existing Logs and captured history. Read details or

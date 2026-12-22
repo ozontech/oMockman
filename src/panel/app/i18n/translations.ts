@@ -61,6 +61,22 @@ export interface Translations {
 	settingsNav_other: string
 
 	// Other tab
+	other_notifications: string
+	other_left: string
+	other_right: string
+	pane_serverSwitch: string
+	pane_serverSwitchHint: string
+	pane_mergeBadge: string
+	pane_mergeWrite: string
+	pane_emptyMerge: string
+	pane_server: string
+	log_merged: string
+	log_mergeSkipped: string
+	mock_invalidStatus: string
+	mock_invalidDelay: string
+	mock_missingBody: string
+	mock_invalidRequest: string
+	mock_missingHeader: (row: number) => string
 	other_theme: string
 	other_themeLight: string
 	other_themeDark: string
@@ -452,6 +468,22 @@ export const en: Translations = {
 	settingsNav_env: 'Environment & Variables',
 	settingsNav_other: 'Other',
 
+	other_notifications: 'Notifications',
+	other_left: 'Bottom left',
+	other_right: 'Bottom right',
+	pane_serverSwitch: 'Live request',
+	pane_serverSwitchHint: 'The request goes to the server unchanged. Mockman overrides only the specified response fields.',
+	pane_mergeBadge: 'Partial mock. Only selected fields change in the server response.',
+	pane_mergeWrite: 'This operation can change data on the server.',
+	pane_emptyMerge: 'Add at least one field.',
+	pane_server: 'Server',
+	log_merged: 'Response fields changed',
+	log_mergeSkipped: 'Fields unchanged. A successful JSON object response within the size limit is required.',
+	mock_invalidStatus: 'Specify the response status.',
+	mock_invalidDelay: 'Enter an integer delay.',
+	mock_missingBody: 'Paste the response body.',
+	mock_invalidRequest: 'Check the request body.',
+	mock_missingHeader: (row) => `Response headers, row ${row} — enter a name or delete the row.`,
 	other_theme: 'Theme',
 	other_themeLight: 'Light',
 	other_themeDark: 'Dark',
@@ -830,6 +862,22 @@ export const ru: Translations = {
 	settingsNav_env: 'Среды и переменные',
 	settingsNav_other: 'Другое',
 
+	other_notifications: 'Уведомления',
+	other_left: 'Снизу слева',
+	other_right: 'Снизу справа',
+	pane_serverSwitch: 'Live-запрос',
+	pane_serverSwitchHint: 'Запрос уйдёт на сервер без изменений. Mockman подменит только указанные поля ответа.',
+	pane_mergeBadge: 'Частичный мок. Меняются только указанные поля ответа сервера.',
+	pane_mergeWrite: 'Операция может изменить данные на сервере.',
+	pane_emptyMerge: 'Добавьте хотя бы одно поле.',
+	pane_server: 'Сервер',
+	log_merged: 'Поля ответа изменены',
+	log_mergeSkipped: 'Поля не изменены. Нужен успешный ответ с JSON-объектом в пределах лимита.',
+	mock_invalidStatus: 'Укажите статус ответа.',
+	mock_invalidDelay: 'Укажите задержку целым числом.',
+	mock_missingBody: 'Вставьте тело ответа.',
+	mock_invalidRequest: 'Проверьте тело запроса.',
+	mock_missingHeader: (row) => `Заголовки ответа, строка ${row} — введите имя или удалите строку.`,
 	other_theme: 'Тема',
 	other_themeLight: 'Светлая',
 	other_themeDark: 'Тёмная',

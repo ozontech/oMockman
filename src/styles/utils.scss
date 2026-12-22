@@ -382,3 +382,18 @@ body.dark .ui.left.center.popup::before {
 body.dark .ui.right.center.popup::before {
   box-shadow: -1px 1px 0 0 #444;
 }
+
+.Toastify__toast-body,
+.Toastify__toast-body > div:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.Toastify__close-button {
+  flex-shrink: 0;
+}
+
+.Toastify__toast-body > div:last-child {
+  max-height: min(40vh, 12em);
+  overflow-y: auto;
+}

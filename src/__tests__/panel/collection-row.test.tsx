@@ -45,7 +45,7 @@ describe('collection row', () => {
 		})
 	})
 
-	it.each(['name', 'counter', 'arrow', 'empty cell', 'row'])('toggles once when clicking the %s', async (area) => {
+	it.each(['name', 'arrow'])('toggles once when clicking the %s', async (area) => {
 		render(<Mocks />)
 		const row = screen.getByTestId('collection-row')
 		const targets = {
@@ -63,6 +63,18 @@ describe('collection row', () => {
 		fireEvent.click(targets[area as keyof typeof targets])
 		await waitFor(() => expect(row).toHaveAttribute('data-expanded', 'false'))
 		expect(useChromeStore.getState().expandedCollections).toEqual([])
+	})
+
+	it('ignores the counter, empty cells and row background', () => {
+		render(<Mocks />)
+		const row = screen.getByTestId('collection-row')
+		const name = within(row).getByRole('button', { name: 'Parent' })
+		for (const target of [row, within(row).getByText('1'), within(row).getAllByRole('cell')[2]]) {
+			fireEvent.click(target)
+			expect(name).toHaveAttribute('aria-expanded', 'false')
+		}
+		fireEvent.click(name)
+		expect(name).toHaveAttribute('aria-expanded', 'true')
 	})
 
 	it('does not add keyboard navigation to the row', () => {
@@ -121,7 +133,7 @@ describe('collection row', () => {
 		act(() => useGlobalStore.setState({ search: 'not found' }))
 		const row = screen.getByTestId('collection-row')
 		expect(within(row).getByText('0')).toBeInTheDocument()
-		fireEvent.click(row)
+		fireEvent.click(within(row).getByText('Parent'))
 		expect(row).toHaveAttribute('data-expanded', 'true')
 		expect(screen.queryByText('Test mock')).toBeNull()
 	})

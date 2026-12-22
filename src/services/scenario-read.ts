@@ -54,6 +54,7 @@ export function readScenario(store: IStore, collectionId: string, origin: string
 		if (
 			mock.action ||
 			mock.requestPatch ||
+			mock.responseMode === 'merge' ||
 			(mock.apply &&
 				(!mock.apply.responseBody || !mock.apply.responseHeaders || mock.apply.requestBody))
 		)

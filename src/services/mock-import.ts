@@ -51,6 +51,7 @@ export function coerceToRawMock(input: unknown): IMockResponseRaw | undefined {
 		openApiUrl: typeof input.openApiUrl === 'string' ? input.openApiUrl : undefined,
 		status: optionalInt(input.status),
 		response: typeof input.response === 'string' ? input.response : (input.response != null ? JSON.stringify(input.response) : undefined),
+		...(input.responseMode === 'merge' ? { responseMode: 'merge' as const } : {}),
 		headers: coerceHeaders(input.headers),
 		delay: optionalInt((input as Record<string, unknown>).delay),
 		active: input.active !== false,

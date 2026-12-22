@@ -12,6 +12,7 @@ import { queryTabs, sendExtensionMessage } from '@/services/extension-api'
 interface Status {
 	requiresSitePermission?: boolean
 	followActive?: boolean
+	followBlocked?: boolean
 	allowCapture?: boolean
 	allowScenarioWrites?: boolean
 	status?: string
@@ -222,6 +223,9 @@ export const MCPTab: React.FC = () => {
                         <span><strong>{t.followActive}</strong><small>{t.followHint}</small></span>
                     </label>
                     </div>
+                    {state.followActive && !blockedTab && (state.followBlocked || state.tabId === undefined) && (
+                        <p role="status" className={styles.siteNotice}>{state.followBlocked ? t.followBlocked : t.followWaiting}</p>
+                    )}
                     {selectedTab && <McpDetails className={styles.selectedDetails} label={t.selected}>
                         <div key={selectedTab.tabId} className={styles.contentEnter}>
                         {selectedTab.title && <p>{selectedTab.title}</p>}

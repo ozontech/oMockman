@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.1]
+
+### Added
+
+- **Live request** in the response editor. Override selected fields in a fresh
+  JSON response while keeping the server's status and the rest of the data.
+  Logs show whether the override was applied or skipped.
+- Choose the bottom left or bottom right corner for notifications in Settings → Other.
+  Long names wrap and notifications close after two seconds.
+
+### Fixed
+
+- Following the active tab in MCP now keeps running sessions and captures when
+  the tab history fills up. Selecting a tab manually stops following.
+- Dragging a mock or collection no longer expands a folder. Click its name,
+  folder icon or arrow to toggle it.
+- The mock form shows errors from hidden tabs and accepts named headers with empty values.
+- Store files uncompressed when compression saves no space. This avoids the archive
+  entry that Windows Explorer skipped during extraction, leaving the Chrome DevTools
+  panel blank ([#24](https://github.com/ozontech/oMockman/issues/24)).
+
 ## [2.5.0]
 
 ### Added

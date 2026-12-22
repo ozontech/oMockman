@@ -7,7 +7,7 @@ import type { useChromeStoreState } from '../../store'
 import { StatusToggle } from './controls'
 import { CollectionSelect } from './collection-select'
 import s from './add-mock.module.scss'
-import { isAddMockFormValid } from './utils'
+import { addMockFormIssues, isAddMockFormValid } from './utils'
 import { useAddMockFormState } from './hooks/use-add-mock-form-state'
 import { useOpenApiValidation } from './hooks/use-openapi-validation'
 import { useAIGeneration } from './hooks/use-ai-generation'
@@ -16,7 +16,6 @@ import { safeNumberInt } from '@/services/number'
 import { SideDrawerHeader } from '@/panel/app/blocks'
 import type { AutoResizeCodeMirrorHandle } from '@/panel/app/common/auto-resize-codemirror'
 import { MethodEnum } from '@/interface/network'
-import { isJsonValid } from '@/services/json'
 import { getActiveEnvVars } from '@/services/env'
 import { UrlTemplateInput } from '@/panel/app/mocks/addMock/url-template-input'
 import { OpenApiUrlField } from '@/panel/app/mocks/addMock/openapi-url-field'
@@ -27,7 +26,7 @@ import { AnimatedTabs } from '@/panel/app/common/animated-tabs'
 import type { AIGenerationMode } from '@/interface/ai'
 import { getAISettings } from '@/services/ai'
 import { formatBytes, SCHEMA_CHECK_MAX_CHARS } from '@/services/body-limits'
-import { appliesAnything, resolveMockApply } from '@/services/mock-apply'
+import { resolveMockApply } from '@/services/mock-apply'
 
 export const AddMockForm: React.FC<
 	Pick<
@@ -94,11 +93,23 @@ export const AddMockForm: React.FC<
 	}, [setValues])
 
 	const apply = resolveMockApply(values)
+	const merging = values.responseMode === 'merge'
+	// Share the body across modes. Keep header overrides opt-in for real responses.
+	const alternateHeaders = useRef(merging)
+	const switchResponseMode = () => {
+		const responseHeaders = alternateHeaders.current
+		alternateHeaders.current = apply.responseHeaders
+		setValues((prev) => ({
+			...prev,
+			responseMode: merging ? undefined : 'merge',
+			apply: { ...resolveMockApply(prev), responseHeaders },
+		}))
+	}
 	const initialTab = resolveMockApply(selectedMock ?? {}).requestBody ? APPLY_TAB_INDEX.requestBody : APPLY_TAB_INDEX.responseBody
 	const [activeTab, setActiveTab] = useState(initialTab)
 	useEffect(() => setActiveTab(initialTab), [formKey, initialTab])
 	const openApiValidation = useOpenApiValidation({
-		openApiUrl: apply.responseBody ? values.openApiUrl : undefined,
+		openApiUrl: apply.responseBody && !merging ? values.openApiUrl : undefined,
 		requestUrl: values.url,
 		method: values.method,
 		status: values.status,
@@ -236,12 +247,8 @@ export const AddMockForm: React.FC<
 		})
 	}
 
-	const canSubmit = useMemo(() => isAddMockFormValid(values), [values])
-	const hasResponseSyntaxError = useMemo(() => {
-		const raw = String(values.response ?? '').trim()
-		if (!raw) return false
-		return !isJsonValid(raw)
-	}, [values.response])
+	const issues = useMemo(() => addMockFormIssues(values), [values])
+	const canSubmit = isAddMockFormValid(values, issues)
 	const openApiLoading = activeValidation.status === 'loading'
 	const isBodyJsonValidationError = activeValidation.status === 'error'
 		&& /^(Response|Request) JSON is invalid:/i.test(String(activeValidation.message ?? ''))
@@ -250,10 +257,9 @@ export const AddMockForm: React.FC<
 		: ''
 	const openApiReady = activeValidation.status === 'ready'
 	const openApiSuggestionsPartial = activeValidation.status === 'ready' && activeValidation.suggestionsTruncated
-	const hasResponseValidationErrors = apply.responseBody && hasResponseSyntaxError
 
 	const handleSubmit = async () => {
-		if (!canSubmit || hasResponseValidationErrors) return
+		if (!canSubmit) return
 		await submitMock({
 			store: { ...store, revision: formBase.current.revision },
 			isNew,
@@ -397,15 +403,8 @@ export const AddMockForm: React.FC<
 							}}
 							delay={values.delay}
 							onDelayChange={(delay) => setValues((prev) => ({ ...prev, delay }))}
-							statusDisabledReason={apply.responseBody ? undefined : t.pane_statusFromServer}
+							statusDisabledReason={apply.responseBody && !merging ? undefined : t.pane_statusFromServer}
 						/>
-
-						{appliesAnything(apply) ? null : (
-							<div className={s.applyNothing} data-testid="apply-nothing">
-								<Icon name="exclamation triangle" />
-								<span>{t.pane_applyNothing}</span>
-							</div>
-						)}
 
 						<AnimatedTabs
 							activeIndex={activeTab}
@@ -467,6 +466,7 @@ export const AddMockForm: React.FC<
 									},
 								},
 								setActiveTab,
+								switchResponseMode,
 							)}
 						/>
 					</Segment>
@@ -474,9 +474,12 @@ export const AddMockForm: React.FC<
 			</div>
 
 			<div className={`${s.stickyFooter} ${isDark ? s.dark : s.light}`}>
-				<div>
+				<div role="status" className={s.validation} data-testid="mock-save-reasons">
+					{issues.map((issue) => typeof issue === 'string'
+						? <div key={issue} data-testid={issue === 'pane_applyNothing' ? 'apply-nothing' : undefined}>{t[issue]}</div>
+						: <div key="header">{t.mock_missingHeader(issue.headerRow)}</div>)}
 				</div>
-				<div>
+				<div className={s.footerActions}>
 					<Button
 						type="button"
 						color="grey"
@@ -491,7 +494,7 @@ export const AddMockForm: React.FC<
 						type="button"
 						primary
 						size="small"
-						disabled={!canSubmit || hasResponseValidationErrors}
+						disabled={!canSubmit}
 						onClick={() => void handleSubmit()}
 						className={s.button}
 						data-testid="mock-save-button"

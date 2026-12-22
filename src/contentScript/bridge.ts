@@ -193,13 +193,14 @@ function answerFor(mock: IMockResponse): IBridgeMockAnswer | null {
 		.map(({ name, value }) => ({ name, value }))
 	const delay = mock.delay == null ? undefined : safeNumberInt(String(mock.delay)) ?? undefined
 
-	if (apply.responseBody) {
+	const responsePatch = apply.responseBody && mock.responseMode === 'merge' ? mock.response ?? '' : undefined
+	if (apply.responseBody && responsePatch === undefined) {
 		return { status: mock.status ?? 200, response: mock.response ?? '', headers: apply.responseHeaders ? headers : [], delay }
 	}
 
 	const requestPatch = apply.requestBody ? coerceRequestPatch(mock.requestPatch) : undefined
 	const responseHeaders = apply.responseHeaders && headers.length > 0 ? headers : undefined
-	if (!requestPatch && !responseHeaders) return null
+	if (!requestPatch && !responseHeaders && responsePatch === undefined) return null
 	return {
 		status: 0,
 		response: '',
@@ -207,6 +208,7 @@ function answerFor(mock: IMockResponse): IBridgeMockAnswer | null {
 		delay,
 		network: {
 			...(requestPatch ? { requestPatch } : {}),
+			...(responsePatch !== undefined ? { responsePatch } : {}),
 			...(responseHeaders ? { responseHeaders } : {}),
 		},
 	}

@@ -10,7 +10,11 @@ export enum ViewEnum {
 
 export type ColorScheme = 'light' | 'dark' | 'system'
 
+type NotificationSide = 'left' | 'right'
+
 export interface GlobalStoreState {
+	notificationSide: NotificationSide
+	setNotificationSide: (side: NotificationSide) => void
 	view: ViewEnum
 	setView: (view: ViewEnum) => void
 
@@ -89,6 +93,12 @@ applyScheme(initialResolved)
 const initialLang = getInitialLang()
 
 export const useGlobalStore = create<GlobalStoreState>((set, get) => ({
+	notificationSide: typeof window !== 'undefined' && localStorage.getItem('mockman.toast.side') === 'left' ? 'left' : 'right',
+	setNotificationSide: (notificationSide) => {
+		localStorage.setItem('mockman.toast.side', notificationSide)
+		set({ notificationSide })
+	},
+
 	view: ViewEnum.MOCKS,
 	setView: (view) => set({ view }),
 

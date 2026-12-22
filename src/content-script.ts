@@ -81,7 +81,7 @@ const onInjectLog = async (id: string | undefined, message: unknown): Promise<vo
 		if (!log?.request) return
 
 		try {
-			if (log.response && log.request.url && log.request.method && !log.headersPatched) {
+			if (log.response && log.request.url && log.request.method && !log.headersPatched && log.responseMerge !== 'applied') {
 				const full = await fetchFullResponseHeaders(log.request.url, log.request.method)
 				if (full && full.length > 0) {
 					log.response.headers = full

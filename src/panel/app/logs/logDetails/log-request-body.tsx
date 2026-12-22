@@ -17,7 +17,7 @@ export const LogRequestBody: React.FC<{ log: ILog; isPending: boolean }> = ({ lo
 			tooLargeBytes={log.request?.bodyTooLarge ? (log.request.bodySize ?? 0) : undefined}
 		/>
 	)
-	if (!log.isPatched) return sent
+	if (!log.requestPatched && log.request?.originalBody === undefined) return sent
 
 	return (
 		<>

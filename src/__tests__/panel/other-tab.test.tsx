@@ -116,4 +116,15 @@ describe('OtherTab', () => {
 		))
 		expect(toastApi.success).not.toHaveBeenCalled()
 	})
+
+	it('saves the notification side without a duration setting', () => {
+		useGlobalStore.setState({ notificationSide: 'right' })
+		render(<OtherTab isDark={false} />)
+		expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+		fireEvent.click(screen.getByLabelText(t.other_left, { selector: 'input' }))
+		fireEvent.click(screen.getByTestId('settings-save'))
+		expect(localStorage.getItem('mockman.toast.side')).toBe('left')
+		expect(localStorage.getItem('mockman.toast.seconds')).toBeNull()
+		expect(toastApi.success).toHaveBeenCalledWith(t.toast_settingsSaved)
+	})
 })

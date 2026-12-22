@@ -7,7 +7,8 @@ import { buildLog, markPatchedRequest } from '@/inject'
 import type { LogPatch } from '@/inject'
 import type { IBridgeMockAnswer } from '@/interface/bridge'
 import { isLoggingEnabled, resolveMock, sendLog, takeLogSlot } from '@/inject/bridge'
-import { buildHeadersMap, parseAllResponseHeaders } from '@/inject/http-utils'
+import { canMergeResponse, mergeResponseBody } from '@/services/response-patch'
+import { BLOCKED_HEADERS, buildHeadersMap, parseAllResponseHeaders } from '@/inject/http-utils'
 import type { HeadersMap } from '@/inject/http-utils'
 import {
 	binaryResponseForLog,
@@ -172,21 +173,58 @@ export function applyXhrWrapper(): void {
 		const origGetHeader = XHR.prototype.getResponseHeader
 
 		/** Mock headers on top of the real ones, once the real ones have arrived. */
-		const overlayHeaders = (xhr: MockmanXhr, overlay: Array<{ name: string; value: string }>): void => {
+		const overlayHeaders = (xhr: MockmanXhr, overlay: Array<{ name: string; value: string }>, merged?: () => boolean): void => {
 			const names = new Set(overlay.map(({ name }) => name.toLowerCase()))
 			override(xhr, {}, {
 				getAllResponseHeaders: () => {
 					const native = String(origGetAllHeaders.call(xhr) ?? '')
 					if (xhr.readyState < 2) return native
-					const kept = parseAllResponseHeaders(native).filter(({ name }) => !names.has(name.toLowerCase()))
+					const changed = merged?.()
+					const kept = parseAllResponseHeaders(native).filter(({ name }) =>
+						!names.has(name.toLowerCase()) && !(changed && BLOCKED_HEADERS.has(name.toLowerCase())))
 					return [...kept, ...overlay].map(({ name, value }) => `${name}: ${value}\r\n`).join('')
 				},
 				getResponseHeader: (name: string) => {
 					if (xhr.readyState < 2) return origGetHeader.call(xhr, name)
+					if (merged?.() && BLOCKED_HEADERS.has(String(name).toLowerCase())) return null
 					const own = overlay.find((header) => header.name.toLowerCase() === String(name || '').toLowerCase())
 					return own ? own.value : origGetHeader.call(xhr, name)
 				},
 			})
+		}
+
+		/** Resolve once, even when the page reads headers or the body in its first DONE handler. */
+		const mergeOnDone = (xhr: MockmanXhr, patch: string, log: LogPatch) => {
+			const read = Object.getOwnPropertyDescriptor(XHR.prototype, 'response')?.get
+			const readText = Object.getOwnPropertyDescriptor(XHR.prototype, 'responseText')?.get
+			if (!read || !readText) return
+			let resolved = false
+			let value: unknown
+			const merged = () => {
+				if (xhr.readyState !== 4) return false
+				if (resolved) return log.responseMerge === 'applied'
+				resolved = true
+				try {
+					const type = xhr.responseType
+					if (type !== '' && type !== 'text' && type !== 'json') return false
+					const contentType = origGetHeader.call(xhr, 'content-type')
+					const length = Number(origGetHeader.call(xhr, 'content-length')) || 0
+					if (!canMergeResponse(xhr.status, contentType, length)) return false
+					const original = type === 'json' ? JSON.stringify(read.call(xhr)) : readText.call(xhr)
+					const body = mergeResponseBody(original, patch)
+					if (body === null) return false
+					value = type === 'json' ? JSON.parse(body) : body
+					log.responseMerge = 'applied'
+					return true
+				} catch {
+					return false
+				}
+			}
+			override(xhr, {
+				response: () => merged() ? value : read.call(xhr),
+				responseText: () => merged() && xhr.responseType !== 'json' ? value : readText.call(xhr),
+			})
+			return merged
 		}
 
 		XHR.prototype.open = function (
@@ -391,18 +429,19 @@ export function applyXhrWrapper(): void {
 
 			/** The page's body goes out unchanged when the patch does not apply: see applyRequestPatch. */
 			const sendChanged = (mock: IBridgeMockAnswer): void => {
-				const { requestPatch, responseHeaders } = mock.network ?? {}
+				const { requestPatch, responseHeaders, responsePatch } = mock.network ?? {}
 				const original = typeof body === 'string' ? body : body == null ? '' : null
 				const patched = !requestPatch || !canPatchMethod(meta.method) || (original === null && requestPatch.mode === 'merge')
 					? null
 					: applyRequestPatch(original ?? '', requestPatch)
 				const headersPatched = Boolean(responseHeaders?.length)
-				if (headersPatched) overlayHeaders(xhr, responseHeaders ?? [])
-
-				const patch: LogPatch | undefined = patched !== null || headersPatched
-					? { originalBody: patched !== null ? limitBody(original ?? '') : undefined, headers: headersPatched }
-					: undefined
-				const send = () => sendNative(patched ?? body, patch)
+				const patch: LogPatch = {
+					originalBody: patched !== null ? limitBody(original ?? '') : undefined, headers: headersPatched,
+				}
+				if (responsePatch !== undefined) patch.responseMerge = 'skipped'
+				const merged = responsePatch !== undefined ? mergeOnDone(xhr, responsePatch, patch) : undefined
+				if (headersPatched || merged) overlayHeaders(xhr, responseHeaders ?? [], merged)
+				const send = () => sendNative(patched ?? body, patched !== null || headersPatched || responsePatch !== undefined ? patch : undefined)
 				const delayMs = typeof mock.delay === 'number' && mock.delay > 0 ? mock.delay : 0
 				if (delayMs > 0) pending.timer = setTimeout(send, delayMs)
 				else send()
@@ -410,6 +449,7 @@ export function applyXhrWrapper(): void {
 
 			resolveMock(meta.method, meta.url, id, typeof body === 'string' && body.length <= 1024 * 1024 ? body : undefined)
 				.then((mock) => {
+					if (pending.finished || decided) return
 					if (mock?.network) {
 						sendChanged(mock)
 						return

@@ -3,7 +3,8 @@
 import { buildLog, markPatchedRequest } from '@/inject'
 import type { LogPatch } from '@/inject'
 import { needsRequestBody, isLoggingEnabled, resolveMock, sendLog, takeLogSlot } from '@/inject/bridge'
-import { buildHeadersMap } from '@/inject/http-utils'
+import { canMergeResponse, mergeResponseBody } from '@/services/response-patch'
+import { BLOCKED_HEADERS, buildHeadersMap } from '@/inject/http-utils'
 import type { LimitedBody } from '@/inject/limits'
 import {
 	binaryResponseForLog,
@@ -114,6 +115,37 @@ async function patchRequest(
 	}
 }
 
+/** Response() does not copy the final URL, redirect flag or response type. */
+function keepMetadata(response: Response, source: Response): Response {
+	const clone = response.clone.bind(response)
+	Object.defineProperties(response, {
+		url: { configurable: true, value: source.url },
+		redirected: { configurable: true, value: source.redirected },
+		type: { configurable: true, value: source.type },
+		clone: { configurable: true, value: () => keepMetadata(clone(), source) },
+	})
+	return response
+}
+
+async function mergeResponse(real: Response, patch: string): Promise<Response> {
+	const length = Number(real.headers.get('content-length')) || 0
+	if (!real.body || !canMergeResponse(real.status, real.headers.get('content-type'), length)) return real
+	try {
+		// Read a bounded copy so a skipped merge can still return the untouched native response.
+		const body = await readBodyLimited(real.clone().body)
+		const merged = body.tooLarge ? null : mergeResponseBody(body.text, patch)
+		if (merged === null) return real
+		const headers = new Headers(real.headers)
+		for (const name of BLOCKED_HEADERS) headers.delete(name)
+		const response = new Response(merged, { status: real.status, statusText: real.statusText, headers })
+		const result = keepMetadata(response, real)
+		void real.body.cancel().catch(() => undefined)
+		return result
+	} catch {
+		return real
+	}
+}
+
 /** The real response with mock headers on top. Its clones keep them, since the page may read a clone. */
 function withHeaders(response: Response, overlay: Array<{ name: string; value: string }>): Response {
 	const headers = new Headers(response.headers)
@@ -212,7 +244,7 @@ export function applyFetchWrapper(): void {
 			const signal = init?.signal ?? request.signal
 
 			if (mock?.network) {
-				const { requestPatch, responseHeaders } = mock.network
+				const { requestPatch, responseHeaders, responsePatch } = mock.network
 				const patched = requestPatch ? await patchRequest(request, requestPatch) : null
 				const outgoing = patched?.request ?? request
 				const sentBody = !logging
@@ -223,11 +255,16 @@ export function applyFetchWrapper(): void {
 				if (delayMs > 0) await waitForDelay(delayMs, signal)
 
 				const real = await originalFetch(outgoing)
+				const changed = responsePatch === undefined ? real : await mergeResponse(real, responsePatch)
+				if (responsePatch !== undefined && signal.aborted) throw abortReason(signal)
 				const headersPatched = Boolean(responseHeaders?.length)
-				const response = headersPatched ? withHeaders(real, responseHeaders ?? []) : real
+				const response = headersPatched ? withHeaders(changed, responseHeaders ?? []) : changed
 				if (logging && isLoggingEnabled()) {
-					const patch = patched || headersPatched
-						? { originalBody: patched?.original, headers: headersPatched }
+					const patch: LogPatch | undefined = patched || headersPatched || responsePatch !== undefined
+						? {
+							originalBody: patched?.original, headers: headersPatched,
+							responseMerge: responsePatch === undefined ? undefined : changed === real ? 'skipped' : 'applied',
+						}
 						: undefined
 					reportLog(id, outgoing, sentBody, readResponseForLog(response), false, patch)
 				}

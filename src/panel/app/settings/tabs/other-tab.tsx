@@ -19,6 +19,9 @@ export const OtherTab: React.FC<SettingsTabProps> = ({ isDark }) => {
 	const store = useChromeStore((c) => c.store)
 	const setStoreProperties = useChromeStore((c) => c.setStoreProperties)
 	const allowLocalOpenApi = store?.security?.allowLocalOpenApi === true
+	const notificationSide = useGlobalStore((g) => g.notificationSide)
+	const setNotificationSide = useGlobalStore((g) => g.setNotificationSide)
+	const [side, setSide] = useState(notificationSide)
 	const [draftScheme, setDraftScheme] = useState<ColorScheme>(scheme)
 	const [draftLang, setDraftLang] = useState<Lang>(lang)
 	const [draftAllowLocalOpenApi, setDraftAllowLocalOpenApi] = useState(allowLocalOpenApi)
@@ -40,7 +43,8 @@ export const OtherTab: React.FC<SettingsTabProps> = ({ isDark }) => {
 		{ value: 'ru', label: t.other_languageRu },
 	]
 
-	const dirty = draftScheme !== scheme
+	const dirty = side !== notificationSide
+		|| draftScheme !== scheme
 		|| draftLang !== lang
 		|| draftAllowLocalOpenApi !== allowLocalOpenApi
 
@@ -58,6 +62,7 @@ export const OtherTab: React.FC<SettingsTabProps> = ({ isDark }) => {
 				return
 			}
 		}
+		setNotificationSide(side)
 		toast.success(t.toast_settingsSaved)
 	}
 
@@ -95,6 +100,15 @@ export const OtherTab: React.FC<SettingsTabProps> = ({ isDark }) => {
 				))}
 			</div>
 
+			<div className={sm.optionGroup}>
+				<span className={labelClass}>{t.other_notifications}</span>
+				{(['left', 'right'] as const).map((value) => (
+					<label key={value} className={optionClass}>
+						<Radio name="notification-side" checked={side === value} onChange={() => setSide(value)} />
+						{value === 'left' ? t.other_left : t.other_right}
+					</label>
+				))}
+			</div>
 			<div className={sm.optionGroup}>
 				<span className={labelClass}>{t.other_security}</span>
 				<label className={optionClass}>

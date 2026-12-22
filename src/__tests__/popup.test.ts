@@ -55,7 +55,7 @@ describe('popup controls', () => {
 		onStoreChanged: (listener) => {
 			changeListener = listener
 		},
-		version: '2.5.0',
+		version: '2.5.1',
 		lang: 'ru',
 		...overrides,
 	})
@@ -82,7 +82,7 @@ describe('popup controls', () => {
 		expect(toggle().checked).toBe(true)
 		expect(toggle().disabled).toBe(false)
 		expect(label()).toBe('Моки включены')
-		expect(document.getElementById('version')?.textContent).toBe('v2.5.0')
+		expect(document.getElementById('version')?.textContent).toBe('v2.5.1')
 		expect((document.getElementById('docs') as HTMLAnchorElement).href).toBe(DOCS_URL)
 		expect(document.getElementById('hint')?.textContent).toBe('Панель: F12 → вкладка Mockman')
 	})
