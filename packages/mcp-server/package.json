@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@mockman/automation-protocol": "0.2.0",
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "ws": "8.23.0"
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
